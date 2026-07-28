@@ -1,55 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="go-cudakit logo: the Go gopher as a marker sketch, holding a small GPU chip whose cores are lit.">
-  <!-- ears -->
-  <g fill="none" stroke="#1A1A1E" stroke-width="5" stroke-linecap="round">
-    <circle cx="60" cy="38" r="11"/>
-    <circle cx="140" cy="38" r="11"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="go-cudakit logo: a GPU chip with a grid of lit CUDA cores.">
+  <!-- package pins -->
+  <g stroke="#1A1A1E" stroke-width="6" stroke-linecap="round">
+    <path d="M76 52 V38"/><path d="M100 52 V38"/><path d="M124 52 V38"/>
+    <path d="M76 148 V162"/><path d="M100 148 V162"/><path d="M124 148 V162"/>
+    <path d="M52 76 H38"/><path d="M52 100 H38"/><path d="M52 124 H38"/>
+    <path d="M148 76 H162"/><path d="M148 100 H162"/><path d="M148 124 H162"/>
   </g>
-  <!-- body outline -->
-  <path d="M100 28 C58 28 42 62 42 102 C42 152 58 180 100 180 C142 180 158 152 158 102 C158 62 142 28 100 28Z"
-        fill="none" stroke="#1A1A1E" stroke-width="5.5" stroke-linecap="round"/>
-  <!-- hatch shading, left side -->
-  <g stroke="#1A1A1E" stroke-width="3" stroke-linecap="round" fill="none" opacity=".7">
-    <path d="M50 120 L64 134"/>
-    <path d="M50 136 L62 148"/>
-    <path d="M54 152 L64 162"/>
+  <!-- chip package -->
+  <rect x="52" y="52" width="96" height="96" rx="14" fill="#FFFFFF" stroke="#1A1A1E" stroke-width="6"/>
+  <!-- die boundary -->
+  <rect x="68" y="68" width="64" height="64" rx="8" fill="none" stroke="#2456A6" stroke-width="4"/>
+  <!-- cores -->
+  <g fill="#76B900" stroke="#1A1A1E" stroke-width="1.5">
+    <rect x="73" y="73" width="14" height="14" rx="2"/>
+    <rect x="93" y="73" width="14" height="14" rx="2"/>
+    <rect x="113" y="73" width="14" height="14" rx="2"/>
+    <rect x="73" y="93" width="14" height="14" rx="2"/>
+    <rect x="93" y="93" width="14" height="14" rx="2"/>
+    <rect x="113" y="93" width="14" height="14" rx="2"/>
+    <rect x="73" y="113" width="14" height="14" rx="2"/>
+    <rect x="93" y="113" width="14" height="14" rx="2"/>
+    <rect x="113" y="113" width="14" height="14" rx="2"/>
   </g>
-  <!-- eyes -->
-  <g fill="none" stroke="#1A1A1E" stroke-width="5">
-    <circle cx="78" cy="80" r="17"/>
-    <circle cx="122" cy="80" r="17"/>
-  </g>
-  <circle cx="84" cy="83" r="4.5" fill="#1A1A1E"/>
-  <circle cx="116" cy="83" r="4.5" fill="#1A1A1E"/>
-  <!-- nose -->
-  <path d="M100 93 C94 93 92 98 95 102 C98 105 102 105 105 102 C108 98 106 93 100 93Z" fill="#C03A2B"/>
-  <!-- teeth -->
-  <g fill="none" stroke="#1A1A1E" stroke-width="3.5" stroke-linecap="round">
-    <path d="M93 104 C93 112 93 116 95 118 L105 118 C107 116 107 112 107 104"/>
-    <path d="M100 106 L100 117"/>
-  </g>
-  <!-- left arm resting -->
-  <path d="M46 108 C38 112 34 120 36 128" fill="none" stroke="#1A1A1E" stroke-width="5" stroke-linecap="round"/>
-  <!-- right arm reaching up to the chip -->
-  <path d="M150 116 C160 112 164 106 166 100" fill="none" stroke="#1A1A1E" stroke-width="5" stroke-linecap="round"/>
-  <!-- GPU chip held in the paw: blue die, pins, lit green cores -->
-  <g transform="translate(166,92)">
-    <g stroke="#1A1A1E" stroke-width="3" stroke-linecap="round">
-      <path d="M-13 -6 H-17"/><path d="M-13 2 H-17"/>
-      <path d="M13 -6 H17"/><path d="M13 2 H17"/>
-      <path d="M-6 -13 V-17"/><path d="M2 -13 V-17"/>
-      <path d="M-6 13 V17"/><path d="M2 13 V17"/>
-    </g>
-    <rect x="-13" y="-13" width="26" height="26" rx="3.5" fill="#FFFFFF" stroke="#2456A6" stroke-width="4"/>
-    <g fill="#76B900" stroke="#1A1A1E" stroke-width="1.5">
-      <rect x="-8" y="-8" width="6.5" height="6.5" rx="1"/>
-      <rect x="1.5" y="-8" width="6.5" height="6.5" rx="1"/>
-      <rect x="-8" y="1.5" width="6.5" height="6.5" rx="1"/>
-      <rect x="1.5" y="1.5" width="6.5" height="6.5" rx="1"/>
-    </g>
-  </g>
-  <!-- feet -->
-  <g fill="none" stroke="#1A1A1E" stroke-width="5" stroke-linecap="round">
-    <path d="M80 180 C78 188 84 192 90 190"/>
-    <path d="M114 180 C114 188 120 192 126 190"/>
-  </g>
+  <!-- power dot -->
+  <circle cx="60" cy="60" r="4" fill="#C03A2B"/>
 </svg>
