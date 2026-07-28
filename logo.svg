@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="go-cudakit logo: a GPU chip with a grid of lit CUDA cores.">
+  <!-- package pins -->
+  <g stroke="#1A1A1E" stroke-width="6" stroke-linecap="round">
+    <path d="M76 52 V38"/><path d="M100 52 V38"/><path d="M124 52 V38"/>
+    <path d="M76 148 V162"/><path d="M100 148 V162"/><path d="M124 148 V162"/>
+    <path d="M52 76 H38"/><path d="M52 100 H38"/><path d="M52 124 H38"/>
+    <path d="M148 76 H162"/><path d="M148 100 H162"/><path d="M148 124 H162"/>
+  </g>
+  <!-- chip package -->
+  <rect x="52" y="52" width="96" height="96" rx="14" fill="#FFFFFF" stroke="#1A1A1E" stroke-width="6"/>
+  <!-- die boundary -->
+  <rect x="68" y="68" width="64" height="64" rx="8" fill="none" stroke="#2456A6" stroke-width="4"/>
+  <!-- cores -->
+  <g fill="#76B900" stroke="#1A1A1E" stroke-width="1.5">
+    <rect x="73" y="73" width="14" height="14" rx="2"/>
+    <rect x="93" y="73" width="14" height="14" rx="2"/>
+    <rect x="113" y="73" width="14" height="14" rx="2"/>
+    <rect x="73" y="93" width="14" height="14" rx="2"/>
+    <rect x="93" y="93" width="14" height="14" rx="2"/>
+    <rect x="113" y="93" width="14" height="14" rx="2"/>
+    <rect x="73" y="113" width="14" height="14" rx="2"/>
+    <rect x="93" y="113" width="14" height="14" rx="2"/>
+    <rect x="113" y="113" width="14" height="14" rx="2"/>
+  </g>
+  <!-- power dot -->
+  <circle cx="60" cy="60" r="4" fill="#C03A2B"/>
+</svg>
