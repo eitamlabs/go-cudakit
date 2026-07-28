@@ -2,8 +2,6 @@
 
 # go-cudakit
 
-Module path `github.com/eitamlabs/go-cudakit`.
-
 Everything a `gocudrv` program writes before its first kernel launch: an
 OS-locked CUDA worker thread, device buffers, pitched 2D planes, alias checks
 between kernel arguments, and precompiled PTX embedded in the binary. Pure Go,
