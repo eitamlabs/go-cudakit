@@ -1,5 +1,6 @@
 # Builds, vets, tests and lints cgo-free. GPU and PTX reproducibility stay local.
 # Go jobs gate on the first .go file, since vet and test fail on zero packages.
+# falsify always runs: it watches each check reject a one-byte mutation.
 name: ci
 
 on:
@@ -31,6 +32,20 @@ jobs:
           else
             echo "has_go=false" >> "$GITHUB_OUTPUT"
           fi
+
+  falsify:
+    name: falsify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: falsify every check
+        run: make falsify
 
   test:
     name: test
