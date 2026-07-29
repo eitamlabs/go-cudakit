@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Runs each real make recipe against a generated module outside the worktree,
+# and requires it to reject a one-byte mutation with that check's own message.
+
+REPO="${REPO:-$PWD}"
+GO="${GO:-go}"
+GOFMT="${GOFMT:-gofmt}"
+MAKE="${MAKE:-make}"
+FALSIFY_PARENT="${FALSIFY_PARENT:-..}"
+
+if [ -n "$(find "$REPO" -path "$REPO/.git" -prune -o -name '*.go' -print 2>/dev/null)" ]; then
+	echo "falsify: this repository has Go files; the A0 fixtures assume none and must be redesigned"
+	exit 1
+fi
+
+root=$(mktemp -d "$FALSIFY_PARENT/go-cudakit-falsify.XXXXXX") || exit 1
+root=$(cd "$root" && pwd)
+trap 'rm -rf "$root"' EXIT INT TERM
+passed=0
+
+recipe() {
+	"$MAKE" --no-print-directory -C "$1" -f "$REPO/Makefile" "$2" \
+		GO="$GO" GOFMT="$GOFMT" 2>&1
+}
+
+# name target file sed-expression expected-text
+run_case() {
+	local name=$1 target=$2 file=$3 expr=$4 want=$5
+	local dir="$root/$name" out rc bytes
+	out=$(recipe "$dir" "$target"); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: clean state did not pass (exit $rc)"; echo "$out"; return 1
+	fi
+	echo "$name: clean=0"
+	cp "$dir/$file" "$dir/.ref" || return 1
+	sed -i "$expr" "$dir/$file" || return 1
+	bytes=$(cmp -l "$dir/.ref" "$dir/$file" | wc -l)
+	if [ "$bytes" -ne 1 ]; then
+		echo "$name: mutation changed $bytes bytes, expected 1"; return 1
+	fi
+	echo "$name: bytes=1"
+	out=$(recipe "$dir" "$target"); rc=$?
+	if [ $rc -eq 0 ]; then
+		echo "$name: check passed with mutation present"; return 1
+	fi
+	case "$out" in
+		*"$want"*) : ;;
+		*) echo "$name: failed for the wrong reason (exit $rc)"; echo "$out"; return 1 ;;
+	esac
+	echo "$name: mutated=$rc matched \"$want\""
+	cp "$dir/.ref" "$dir/$file" || return 1
+	rm -f "$dir/.ref"
+	out=$(recipe "$dir" "$target"); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: did not recover (exit $rc)"; echo "$out"; return 1
+	fi
+	echo "$name: recovered=0"
+	passed=$((passed + 1))
+}
+
+newmod() {
+	mkdir -p "$root/$1" || return 1
+	printf 'module falsify/%s\n\ngo 1.24.0\n' "$1" > "$root/$1/go.mod"
+}
+
+newmod cgo || exit 1
+printf 'package p\n\nfunc P() {}\n' > "$root/cgo/pure.go"
+printf '//go:build ignore\n\npackage p\n\nimport "C"\n\nfunc G() {}\n' > "$root/cgo/cgo.go"
+
+newmod fmt || exit 1
+printf 'package p\n\nvar x = 1\n' > "$root/fmt/bad.go"
+
+newmod vet || exit 1
+printf 'package p\n\nimport "fmt"\n\nfunc V() { fmt.Printf("%%s", "s") }\n' > "$root/vet/bad.go"
+
+newmod test || exit 1
+printf 'package p\n' > "$root/test/p.go"
+printf 'package p\n\nimport "testing"\n\nfunc TestFalsify(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Fatal("recorded failure")\n\t}\n}\n' > "$root/test/p_test.go"
+
+run_case cgo pure cgo.go 's|//go:build|//go:builk|' "cgo files present"
+run_case fmt fmt bad.go 's|var x = 1|var x =\t1|' "bad.go"
+run_case vet vet bad.go 's|%s|%d|' "wrong type string"
+run_case test test p_test.go 's|1 != 1|1 == 1|' "--- FAIL"
+
+echo "falsify: $passed/4 checks observed failing"
+[ "$passed" -eq 4 ]
