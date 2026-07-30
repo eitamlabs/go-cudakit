@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Runs each real make recipe against a generated module outside the worktree,
-# and requires it to reject a one-byte mutation with that check's own message.
 
 REPO="${REPO:-$PWD}"
 GO="${GO:-go}"
@@ -8,79 +6,164 @@ GOFMT="${GOFMT:-gofmt}"
 MAKE="${MAKE:-make}"
 FALSIFY_PARENT="${FALSIFY_PARENT:-..}"
 
-if [ -n "$(find "$REPO" -path "$REPO/.git" -prune -o -name '*.go' -print 2>/dev/null)" ]; then
-	echo "falsify: this repository has Go files; the A0 fixtures assume none and must be redesigned"
+shopt -s nullglob
+go_files=("$REPO"/*.go)
+if [ ${#go_files[@]} -eq 0 ]; then
+	echo "falsify: root Go files are required"
 	exit 1
 fi
 
-root=$(mktemp -d "$FALSIFY_PARENT/go-cudakit-falsify.XXXXXX") || exit 1
-root=$(cd "$root" && pwd)
-trap 'rm -rf "$root"' EXIT INT TERM
-passed=0
+dirs=()
+artifact=0
+synthetic=0
+
+cleanup() {
+	local dir
+	for dir in "${dirs[@]}"; do
+		rm -rf -- "$dir"
+	done
+}
+trap cleanup EXIT INT TERM
+
+new_case() {
+	local name=$1 rc index
+	case_dir=$(mktemp -d "$FALSIFY_PARENT/go-cudakit-falsify.$name.XXXXXX"); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: mktemp failed (exit $rc)"
+		return $rc
+	fi
+	dirs+=("$case_dir")
+	index=$((${#dirs[@]} - 1))
+	case_dir=$(cd "$case_dir" && pwd); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: scratch path failed (exit $rc)"
+		return $rc
+	fi
+	dirs[$index]=$case_dir
+	case "$case_dir" in
+	"$REPO"/*)
+		echo "$name: scratch dir $case_dir is inside the worktree"
+		return 1
+		;;
+	esac
+	cp "$REPO/go.mod" "$REPO/go.sum" "${go_files[@]}" "$case_dir/"; rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: copy failed (exit $rc)"
+		return $rc
+	fi
+}
 
 recipe() {
-	"$MAKE" --no-print-directory -C "$1" -f "$REPO/Makefile" "$2" \
+	local dir=$1 target=$2
+	"$MAKE" --no-print-directory -C "$dir" -f "$REPO/Makefile" "$target" \
 		GO="$GO" GOFMT="$GOFMT" 2>&1
 }
 
-# name target file sed-expression expected-text
+mutate() {
+	local name=$1 dir=$2
+	case "$name" in
+	fmt)
+		sed -i '0,/^\tdevice int$/s// device int/' "$dir/worker.go"
+		;;
+	vet)
+		sed -i '0,/negative buffer size %d/s//negative buffer size %s/' "$dir/memory.go"
+		;;
+	build)
+		sed -i '0,/func newSession/s//funk newSession/' "$dir/session.go"
+		;;
+	test)
+		sed -i '0,/len(src) != b.size/s//len(src) == b.size/' "$dir/memory.go"
+		;;
+	pure)
+		sed -i '0,/go:build ignore/s//go:builk ignore/' "$dir/falsify_cgo.go"
+		;;
+	esac
+}
+
 run_case() {
-	local name=$1 target=$2 file=$3 expr=$4 want=$5
-	local dir="$root/$name" out rc bytes
-	out=$(recipe "$dir" "$target"); rc=$?
+	local name=$1 target=$2 file=$3 want=$4
+	local out rc bytes cmp_rc
+	new_case "$name"; rc=$?
 	if [ $rc -ne 0 ]; then
-		echo "$name: clean state did not pass (exit $rc)"; echo "$out"; return 1
+		return $rc
+	fi
+	if [ "$name" = pure ]; then
+		printf '//go:build ignore\n\npackage cudakit\n\nimport "C"\n' > "$case_dir/falsify_cgo.go"; rc=$?
+		if [ $rc -ne 0 ]; then
+			echo "$name: adversary injection failed (exit $rc)"
+			return $rc
+		fi
+	fi
+	out=$(recipe "$case_dir" "$target"); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: clean state did not pass (exit $rc)"
+		echo "$out"
+		return 1
 	fi
 	echo "$name: clean=0"
-	cp "$dir/$file" "$dir/.ref" || return 1
-	sed -i "$expr" "$dir/$file" || return 1
-	bytes=$(cmp -l "$dir/.ref" "$dir/$file" | wc -l)
+	cp "$case_dir/$file" "$case_dir/.ref"; rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: reference copy failed (exit $rc)"
+		return $rc
+	fi
+	mutate "$name" "$case_dir"; rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: mutation failed (exit $rc)"
+		return $rc
+	fi
+	cmp -l "$case_dir/.ref" "$case_dir/$file" > "$case_dir/.cmp"; cmp_rc=$?
+	bytes=$(wc -l < "$case_dir/.cmp"); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: byte count failed (exit $rc)"
+		return $rc
+	fi
 	if [ "$bytes" -ne 1 ]; then
-		echo "$name: mutation changed $bytes bytes, expected 1"; return 1
+		echo "$name: mutation changed $bytes bytes, expected 1 (cmp exit $cmp_rc)"
+		return 1
 	fi
 	echo "$name: bytes=1"
-	out=$(recipe "$dir" "$target"); rc=$?
+	out=$(recipe "$case_dir" "$target"); rc=$?
 	if [ $rc -eq 0 ]; then
-		echo "$name: check passed with mutation present"; return 1
+		echo "$name: check passed with mutation present"
+		return 1
 	fi
 	case "$out" in
-		*"$want"*) : ;;
-		*) echo "$name: failed for the wrong reason (exit $rc)"; echo "$out"; return 1 ;;
+	*"$want"*) ;;
+	*)
+		echo "$name: failed for the wrong reason (exit $rc)"
+		echo "$out"
+		return 1
+		;;
 	esac
 	echo "$name: mutated=$rc matched \"$want\""
-	cp "$dir/.ref" "$dir/$file" || return 1
-	rm -f "$dir/.ref"
-	out=$(recipe "$dir" "$target"); rc=$?
+	cp "$case_dir/.ref" "$case_dir/$file"; rc=$?
 	if [ $rc -ne 0 ]; then
-		echo "$name: did not recover (exit $rc)"; echo "$out"; return 1
+		echo "$name: restore failed (exit $rc)"
+		return $rc
+	fi
+	out=$(recipe "$case_dir" "$target"); rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: did not recover (exit $rc)"
+		echo "$out"
+		return 1
 	fi
 	echo "$name: recovered=0"
-	passed=$((passed + 1))
+	if [ "$name" = pure ]; then
+		synthetic=$((synthetic + 1))
+	else
+		artifact=$((artifact + 1))
+	fi
 }
 
-newmod() {
-	mkdir -p "$root/$1" || return 1
-	printf 'module falsify/%s\n\ngo 1.24.0\n' "$1" > "$root/$1/go.mod"
-}
+run_case fmt fmt worker.go "worker.go"
+run_case vet vet memory.go "wrong type int"
+run_case build build session.go "syntax error"
+run_case test test memory.go "--- FAIL: TestBufferSizeMismatch"
+run_case pure pure falsify_cgo.go "cgo files present"
 
-newmod cgo || exit 1
-printf 'package p\n\nfunc P() {}\n' > "$root/cgo/pure.go"
-printf '//go:build ignore\n\npackage p\n\nimport "C"\n\nfunc G() {}\n' > "$root/cgo/cgo.go"
-
-newmod fmt || exit 1
-printf 'package p\n\nvar x = 1\n' > "$root/fmt/bad.go"
-
-newmod vet || exit 1
-printf 'package p\n\nimport "fmt"\n\nfunc V() { fmt.Printf("%%s", "s") }\n' > "$root/vet/bad.go"
-
-newmod test || exit 1
-printf 'package p\n' > "$root/test/p.go"
-printf 'package p\n\nimport "testing"\n\nfunc TestFalsify(t *testing.T) {\n\tif 1 != 1 {\n\t\tt.Fatal("recorded failure")\n\t}\n}\n' > "$root/test/p_test.go"
-
-run_case cgo pure cgo.go 's|//go:build|//go:builk|' "cgo files present"
-run_case fmt fmt bad.go 's|var x = 1|var x =\t1|' "bad.go"
-run_case vet vet bad.go 's|%s|%d|' "wrong type string"
-run_case test test p_test.go 's|1 != 1|1 == 1|' "--- FAIL"
-
-echo "falsify: $passed/4 checks observed failing"
-[ "$passed" -eq 4 ]
+echo "artifact falsification: $artifact/4"
+echo "synthetic pure adversary: $synthetic/1"
+if [ "$artifact" -eq 4 ] && [ "$synthetic" -eq 1 ]; then
+	exit 0
+fi
+exit 1
