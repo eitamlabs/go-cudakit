@@ -51,6 +51,11 @@ new_case() {
 		echo "$name: copy failed (exit $rc)"
 		return $rc
 	fi
+	cp -R "$REPO/ptx" "$REPO/internal" "$case_dir/"; rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "$name: recursive snapshot failed (exit $rc)"
+		return $rc
+	fi
 }
 
 recipe() {
@@ -76,6 +81,9 @@ mutate() {
 		;;
 	pure)
 		sed -i '0,/go:build ignore/s//go:builk ignore/' "$dir/falsify_cgo.go"
+		;;
+	ptx)
+		sed -i '0,/increment/s//incremenU/' "$dir/internal/ptxtest/assets/increment.ptx"
 		;;
 	esac
 }
@@ -159,11 +167,12 @@ run_case fmt fmt worker.go "worker.go"
 run_case vet vet memory.go "wrong type int"
 run_case build build session.go "syntax error"
 run_case test test memory.go "--- FAIL: TestBufferSizeMismatch"
+run_case ptx test internal/ptxtest/assets/increment.ptx "--- FAIL: TestAssetsVerify"
 run_case pure pure falsify_cgo.go "cgo files present"
 
-echo "artifact falsification: $artifact/4"
+echo "artifact falsification: $artifact/5"
 echo "synthetic pure adversary: $synthetic/1"
-if [ "$artifact" -eq 4 ] && [ "$synthetic" -eq 1 ]; then
+if [ "$artifact" -eq 5 ] && [ "$synthetic" -eq 1 ]; then
 	exit 0
 fi
 exit 1

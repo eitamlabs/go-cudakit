@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "nvcc": "Build cuda_12.6.r12.6/compiler.35059454_0",
+  "arch": "compute_75",
+  "flags": ["--ptx", "--gpu-architecture=compute_75", "--fmad=false"],
+  "modules": [
+    {
+      "name": "increment",
+      "source": "increment.cu",
+      "sourceSha256": "033b650f5c350d0c47bdba70c04a85cd70c8854d26c3ea62402f03036547b378",
+      "ptx": "increment.ptx",
+      "ptxSha256": "dc60c71eea355bf9e58365557b52ed48df36fdadaa3816349a8db448c49b4ce4",
+      "symbols": ["increment"]
+    }
+  ]
+}

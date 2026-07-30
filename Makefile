@@ -12,7 +12,7 @@ FALSIFY_PARENT ?= ..
 GOFILES = $(wildcard *.go)
 
 .DEFAULT_GOAL := falsify
-.PHONY: source fmt pure vet build test gpu race lint cleanroom check falsify
+.PHONY: source fmt pure vet build test gpu race lint cleanroom check ptx ptx-check falsify
 
 source:
 	@if [ -z "$(GOFILES)" ]; then echo "source: no Go files"; exit 1; fi
@@ -71,6 +71,12 @@ cleanroom:
 	exit $$remove_rc
 
 check: source fmt pure vet build test lint
+
+ptx:
+	@bash scripts/build-test-ptx
+
+ptx-check:
+	@bash scripts/build-test-ptx --check
 
 falsify:
 	@FALSIFY_PARENT="$(FALSIFY_PARENT)" GO="$(GO)" GOFMT="$(GOFMT)" \
