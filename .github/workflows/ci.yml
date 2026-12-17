@@ -48,7 +48,6 @@ jobs:
         run: make falsify
 
   test:
-    if: github.event.pull_request.draft == false
     name: test
     needs: detect
     if: needs.detect.outputs.has_go == 'true'
@@ -93,7 +92,6 @@ jobs:
           if-no-files-found: ignore
 
   lint:
-    if: github.event.pull_request.draft == false
     name: lint
     needs: detect
     if: needs.detect.outputs.has_go == 'true'
@@ -115,7 +113,6 @@ jobs:
           only-new-issues: true
 
   vulncheck:
-    if: github.event.pull_request.draft == false
     name: vulncheck
     needs: detect
     if: needs.detect.outputs.has_go == 'true'
