@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+
+set -u
+
+PINNED="Build cuda_12.6.r12.6/compiler.35059454_0"
+ARCH="compute_75"
+FLAGS=(--ptx --gpu-architecture=compute_75 --fmad=false)
+NVCC_BIN="${NVCC:-/usr/local/cuda/bin/nvcc}"
+CHECK=0
+
+for arg in "$@"; do
+	case "$arg" in
+	--check) CHECK=1 ;;
+	*)
+		echo "build-test-ptx: unknown argument $arg" >&2
+		exit 2
+		;;
+	esac
+done
+
+script_dir=$(cd "$(dirname "$0")" && pwd)
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: resolve script directory failed (exit $rc)" >&2
+	exit $rc
+fi
+root=$(cd "$script_dir/.." && pwd)
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: resolve repository root failed (exit $rc)" >&2
+	exit $rc
+fi
+source_file="$root/internal/ptxtest/increment.cu"
+assets="$root/internal/ptxtest/assets"
+
+if [ ! -x "$NVCC_BIN" ]; then
+	echo "build-test-ptx: nvcc is not executable: $NVCC_BIN" >&2
+	exit 1
+fi
+version_out=$("$NVCC_BIN" --version 2>&1)
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: nvcc --version failed (exit $rc)" >&2
+	echo "$version_out" >&2
+	exit $rc
+fi
+NVCC_LINE=
+while IFS= read -r line; do
+	case "$line" in
+	*"Build cuda"*)
+		value=${line#*Build cuda}
+		value=${value%%[[:space:]]*}
+		NVCC_LINE="Build cuda$value"
+		;;
+	esac
+done <<< "$version_out"
+if [ "$NVCC_LINE" != "$PINNED" ]; then
+	echo "build-test-ptx: nvcc build is \"$NVCC_LINE\", require \"$PINNED\"" >&2
+	exit 1
+fi
+
+tmp=$(mktemp -d)
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: mktemp failed (exit $rc)" >&2
+	exit $rc
+fi
+cleanup() {
+	rm -rf -- "$tmp"
+}
+trap cleanup EXIT INT TERM
+
+"$NVCC_BIN" "${FLAGS[@]}" "$source_file" -o "$tmp/increment.ptx"
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: compile failed (exit $rc)" >&2
+	exit $rc
+fi
+grep -E '^[[:space:]]*\.visible[[:space:]]+\.entry[[:space:]]+' \
+	"$tmp/increment.ptx" > "$tmp/symbol-lines"
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: no .visible .entry symbols found (exit $rc)" >&2
+	exit $rc
+fi
+symbols=()
+while IFS= read -r line; do
+	if [[ $line =~ ^[[:space:]]*\.visible[[:space:]]+\.entry[[:space:]]+([A-Za-z_\$][A-Za-z0-9_\$]*) ]]; then
+		symbols+=("${BASH_REMATCH[1]}")
+	fi
+done < "$tmp/symbol-lines"
+if [ ${#symbols[@]} -eq 0 ]; then
+	echo "build-test-ptx: symbol extraction produced no names" >&2
+	exit 1
+fi
+
+source_sum_out=$(sha256sum "$source_file")
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: source sha256 failed (exit $rc)" >&2
+	exit $rc
+fi
+source_sum=${source_sum_out%% *}
+ptx_sum_out=$(sha256sum "$tmp/increment.ptx")
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: PTX sha256 failed (exit $rc)" >&2
+	exit $rc
+fi
+ptx_sum=${ptx_sum_out%% *}
+
+emit_json() {
+	local index
+	{
+		printf '{\n'
+		printf '  "version": 1,\n'
+		printf '  "nvcc": "%s",\n' "$NVCC_LINE"
+		printf '  "arch": "%s",\n' "$ARCH"
+		printf '  "flags": ["--ptx", "--gpu-architecture=compute_75", "--fmad=false"],\n'
+		printf '  "modules": [\n'
+		printf '    {\n'
+		printf '      "name": "increment",\n'
+		printf '      "source": "increment.cu",\n'
+		printf '      "sourceSha256": "%s",\n' "$source_sum"
+		printf '      "ptx": "increment.ptx",\n'
+		printf '      "ptxSha256": "%s",\n' "$ptx_sum"
+		printf '      "symbols": ['
+		for index in "${!symbols[@]}"; do
+			if [ "$index" -ne 0 ]; then
+				printf ', '
+			fi
+			printf '"%s"' "${symbols[$index]}"
+		done
+		printf ']\n'
+		printf '    }\n'
+		printf '  ]\n'
+		printf '}\n'
+	} > "$tmp/build.json"
+}
+
+emit_json
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: write build.json failed (exit $rc)" >&2
+	exit $rc
+fi
+
+if [ $CHECK -eq 1 ]; then
+	status=0
+	cmp -s "$tmp/increment.ptx" "$assets/increment.ptx"
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "build-test-ptx: increment.ptx differs from committed artifact (cmp exit $rc)" >&2
+		status=1
+	fi
+	cmp -s "$tmp/build.json" "$assets/build.json"
+	rc=$?
+	if [ $rc -ne 0 ]; then
+		echo "build-test-ptx: build.json differs from committed record (cmp exit $rc)" >&2
+		status=1
+	fi
+	exit $status
+fi
+
+mkdir -p "$assets"
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: create assets directory failed (exit $rc)" >&2
+	exit $rc
+fi
+cp "$tmp/increment.ptx" "$assets/increment.ptx"
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: install increment.ptx failed (exit $rc)" >&2
+	exit $rc
+fi
+cp "$tmp/build.json" "$assets/build.json"
+rc=$?
+if [ $rc -ne 0 ]; then
+	echo "build-test-ptx: install build.json failed (exit $rc)" >&2
+	exit $rc
+fi
